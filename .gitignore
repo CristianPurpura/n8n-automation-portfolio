@@ -1,0 +1,19 @@
+# Variables de entorno y secretos (NUNCA subir a GitHub)
+.env
+*.env
+!.env.example
+
+# Datos locales y volumen de n8n
+n8n_data/
+docker/n8n_data/
+*.sqlite
+*.db
+
+# Logs y archivos temporales
+*.log
+npm-debug.log*
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+.vscode/
