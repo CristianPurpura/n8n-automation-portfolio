@@ -1,0 +1,159 @@
+{
+  "name": "01-ingesta-remito-webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "remito-nuevo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -288,
+        -112
+      ],
+      "id": "e739602a-4cc7-4341-9210-a63c006a1d24",
+      "name": "Webhook",
+      "webhookId": "61145b1f-4d62-444b-90fb-fa27ace96d3b"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $input.item.json.body || $input.item.json;\nconst errores = [];\n\nif (!body.numero_remito || String(body.numero_remito).trim() === '') {\n  errores.push('Falta numero_remito');\n}\n\nif (!body.cuit || String(body.cuit).trim() === '') {\n  errores.push('Falta cuit');\n}\n\nconst total = Number(body.total);\nif (isNaN(total) || total <= 0) {\n  errores.push('El campo total debe ser numérico y mayor a 0');\n}\n\nreturn {\n  es_valido: errores.length === 0,\n  errores,\n  remito: body.numero_remito || null,\n  timestamp: new Date().toISOString()\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        64
+      ],
+      "id": "dcfe642a-d7ae-439a-9ddd-efbca588b310",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "41dca570-84b5-4b78-b998-51f031a1f65d",
+              "leftValue": "={{ $json.es_valido }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        144,
+        64
+      ],
+      "id": "01167e95-1b9f-429c-83c9-0d0609125ad8",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"ok\",\n  \"remito\": \"{{ $json.remito }}\",\n  \"mensaje\": \"Remito validado e ingresado a cola de proceso\",\n  \"timestamp\": \"{{ $json.timestamp }}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        368,
+        -32
+      ],
+      "id": "4cd1d9ca-d6f9-4353-bb6c-c10b999a3889",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"error\",\n  \"errores\": {{ JSON.stringify($json.errores) }},\n  \"timestamp\": \"{{ $json.timestamp }}\"\n}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        368,
+        160
+      ],
+      "id": "690f9d33-78e9-47c0-b4d7-c6de551b15d9",
+      "name": "Respond to Webhook1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "4eee1c03-474e-4464-9696-632ccd8bdf8a",
+  "meta": {
+    "instanceId": "6675ee4ac8a48582dc8440a388176d3be500d891c689e3ec3c87c030365186df"
+  },
+  "nodeGroups": [],
+  "id": "m3Dm1fEwbLJXnHQt",
+  "tags": []
+}
