@@ -1,0 +1,213 @@
+{
+  "name": "02-clasificacion-reclamos-ia",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "reclamo-nuevo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -160,
+        -160
+      ],
+      "id": "84baa350-842c-4f9a-89ea-4753895a62e4",
+      "name": "Webhook",
+      "webhookId": "d6acaa79-0cee-425d-8ea0-9ee141aac1d8"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analizá el siguiente reclamo logístico de un cliente y extraé los datos solicitados:\n\n{{ $json.body.mensaje }}",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        144,
+        -80
+      ],
+      "id": "d7993e3a-1c74-4ff1-b37e-0f36ba4d3b7b",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        32,
+        128
+      ],
+      "id": "b455092c-37a6-4eb4-a325-6241678ba0c5",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "VQ4GkKi39u8hSz8E",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"categoria\": \"rotura | faltante | demora | facturacion | otro\",\n  \"urgencia\": \"alta | media | baja\",\n  \"numero_remito\": \"0004-00018422 o null si no se menciona\",\n  \"resumen\": \"Resumen operativo del reclamo en una sola oración\",\n  \"requiere_intervencion_humana\": true\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        272,
+        128
+      ],
+      "id": "4f8cea9f-1358-4854-825a-276cd3661681",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b8f124b8-288d-461e-bbf5-6c2f5deede05",
+              "leftValue": "={{ $json.output.urgencia.toLowerCase() }}",
+              "rightValue": "alta",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        496,
+        -80
+      ],
+      "id": "9650a60c-7df1-4cb9-911d-28cb26bc538b",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"estado\": \"alerta_urgente\",\n  \"cola_asignada\": \"supervision-logistica\",\n  \"sla_horas\": 2,\n  \"clasificacion\": {{ JSON.stringify($json.output) }}\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        736,
+        -176
+      ],
+      "id": "32183c95-dc36-4cbf-a249-4c07e40d382a",
+      "name": "Responder - Urgente"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"estado\": \"ticket_estandar\",\n  \"cola_asignada\": \"atencion-cliente\",\n  \"sla_horas\": 24,\n  \"clasificacion\": {{ JSON.stringify($json.output) }}\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        16
+      ],
+      "id": "c107098d-096c-4aad-b1d7-11c5925bf9b9",
+      "name": "Responder - Estandar"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Responder - Urgente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder - Estandar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "4fec9f7b-51d5-4ad2-bba7-d4846640d955",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6675ee4ac8a48582dc8440a388176d3be500d891c689e3ec3c87c030365186df"
+  },
+  "nodeGroups": [],
+  "id": "ejrZMMMa1QfeS20N",
+  "tags": []
+}
