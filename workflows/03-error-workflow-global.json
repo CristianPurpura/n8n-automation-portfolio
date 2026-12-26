@@ -1,0 +1,118 @@
+{
+  "name": "03 - Error Workflow Global",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -192,
+        -16
+      ],
+      "id": "7f6df17c-9297-4678-983b-bf2ad63c3e21",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json ?? {};\n\nconst workflow = data.workflow ?? {};\nconst execution = data.execution ?? {};\nconst trigger = data.trigger ?? {};\nconst err = execution.error ?? trigger.error ?? {};\n\nconst mensajeRaw = err.message ?? err.description ?? 'Error sin mensaje descriptivo';\nconst mensajeLimpio = String(mensajeRaw).replace(/\\s+/g, ' ').trim().slice(0, 500);\n\nconst nodoFallido =\n  execution.lastNodeExecuted ??\n  err.node?.name ??\n  'No identificado (posible fallo de trigger)';\n\nconst ahora = new Date();\nconst fechaHoraAR = new Intl.DateTimeFormat('es-AR', {\n  timeZone: 'America/Argentina/Buenos_Aires',\n  dateStyle: 'short',\n  timeStyle: 'medium',\n}).format(ahora);\n\nconst workflowNombre = workflow.name ?? 'Workflow desconocido';\nconst workflowId = workflow.id ?? 'N/A';\nconst ejecucionId = execution.id ?? 'N/A';\nconst modo = execution.mode ?? trigger.mode ?? 'N/A';\nconst urlEjecucion = execution.url ?? null;\n\nconst resumenAlerta =\n  `[ALERTA OPERATIVA] Fallo en \"${workflowNombre}\" | Nodo: ${nodoFallido} | ` +\n  `Ejecución: #${ejecucionId} (${modo}) | Error: ${mensajeLimpio}`;\n\nreturn [\n  {\n    json: {\n      severidad: 'alta',\n      timestamp_iso: ahora.toISOString(),\n      fecha_hora_ar: fechaHoraAR,\n      workflow_id: workflowId,\n      workflow_nombre: workflowNombre,\n      ejecucion_id: ejecucionId,\n      modo_ejecucion: modo,\n      nodo_fallido: nodoFallido,\n      tipo_error: err.name ?? 'Error',\n      mensaje_error: mensajeLimpio,\n      url_ejecucion: urlEjecucion,\n      resumen_alerta: resumenAlerta,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        32,
+        -16
+      ],
+      "id": "efc460ed-32c7-4083-b24b-6500521d1b91",
+      "name": "Normalizar Incidente"
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {
+          "fileName": "={{ 'incidente-' + String($('Normalizar Incidente').first().json.workflow_id).replace(/[^a-zA-Z0-9_-]/g, '_') + '-' + String($('Normalizar Incidente').first().json.ejecucion_id).replace(/[^a-zA-Z0-9_-]/g, '_') + '.json' }}"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.2,
+      "position": [
+        256,
+        -16
+      ],
+      "id": "9551364f-9742-46f0-8cdf-2e2dbbc252e0",
+      "name": "Generar Reporte JSON"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://httpbin.org/post",
+        "sendBody": true,
+        "specifyBody": "=json",
+        "bodyParameters": {
+          "parameters": [
+            {}
+          ]
+        },
+        "jsonBody": "={{ {\n  evento: \"error_workflow_n8n\",\n  severidad: $json.severidad,\n  fecha_hora_ar: $json.fecha_hora_ar,\n  timestamp_iso: $json.timestamp_iso,\n  workflow: {\n    id: $json.workflow_id,\n    nombre: $json.workflow_nombre\n  },\n  ejecucion: {\n    id: $json.ejecucion_id,\n    modo: $json.modo_ejecucion,\n    url: $json.url_ejecucion\n  },\n  error: {\n    nodo: $json.nodo_fallido,\n    tipo: $json.tipo_error,\n    mensaje: $json.mensaje_error\n  },\n  resumen_alerta: $json.resumen_alerta\n} }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        256,
+        176
+      ],
+      "id": "e1d673c7-3a46-4603-b321-5c901df87a0a",
+      "name": "Notificar Alerta Webhook",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Incidente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Incidente": {
+      "main": [
+        [
+          {
+            "node": "Generar Reporte JSON",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notificar Alerta Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "9d086c1a-1699-4f26-a962-2e69df1f3130",
+  "meta": {
+    "instanceId": "6675ee4ac8a48582dc8440a388176d3be500d891c689e3ec3c87c030365186df"
+  },
+  "nodeGroups": [],
+  "id": "LQJ0CnqSaBxCScEX",
+  "tags": []
+}
